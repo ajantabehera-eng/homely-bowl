@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Homely Bowl — Stall Screen</title>
+<meta name="robots" content="noindex, nofollow">
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,600;0,9..144,700&family=Work+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+
+<style>
+  :root{
+    --ivory:#FBF3E6; --ink:#2B211A; --turmeric:#C98A2B; --herb:#4B6B4A;
+    --tamarind:#6B3A2E; --card:#FFFDF9; --line:rgba(43,33,26,0.12);
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0; min-height:100vh; background:var(--ivory); color:var(--ink);
+    font-family:'Work Sans', sans-serif;
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    padding:32px; text-align:center; transition:background 0.4s ease;
+  }
+  body.flash{ background:#FFF4D6; }
+  h1{
+    font-family:'Fraunces', serif; font-weight:700; font-size:1.6rem; margin:0 0 6px;
+  }
+  .subtitle{
+    font-family:'IBM Plex Mono', monospace; font-size:.8rem; color:var(--herb);
+    text-transform:uppercase; letter-spacing:.12em; margin-bottom:36px;
+  }
+  .grid{
+    display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr));
+    gap:24px; width:100%; max-width:900px;
+  }
+  .card{
+    background:var(--card); border:1px solid var(--line); border-radius:18px;
+    padding:32px 20px; transition:transform 0.3s ease, border-color 0.3s ease;
+  }
+  .card.pulse{ transform:scale(1.04); border-color:var(--turmeric); }
+  .count{
+    font-family:'Fraunces', serif; font-weight:700; font-size:4rem; color:var(--turmeric); line-height:1;
+  }
+  .label{ font-size:1rem; opacity:.75; margin-top:10px; }
+  .alert-banner{
+    position:fixed; top:24px; left:50%; transform:translateX(-50%) translateY(-120%);
+    background:var(--herb); color:#fff; padding:16px 28px; border-radius:100px;
+    font-weight:600; font-size:1.05rem; box-shadow:0 8px 24px rgba(0,0,0,0.15);
+    transition:transform 0.4s ease; z-index:10;
+  }
+  .alert-banner.show{ transform:translateX(-50%) translateY(0); }
+  .status{
+    margin-top:36px; font-family:'IBM Plex Mono', monospace; font-size:.78rem; opacity:.5;
+  }
+  .last-updated{ margin-top:4px; }
+</style>
+</head>
+<body>
+
+<div class="alert-banner" id="alertBanner">🎉 New order just came in!</div>
+
+<h1>Homely Bowl — Stall Screen</h1>
+<div class="subtitle">Rath Yatra · Shreeram Whitefield</div>
+
+<div class="grid" id="statsGrid">
+  <div class="card"><div class="count">–</div><div class="label">Halwa sold</div></div>
+  <div class="card"><div class="count">–</div><div class="label">Lemon Rice sold</div></div>
+  <div class="card"><div class="count">–</div><div class="label">People served</div></div>
+</div>
+
+<div class="status">
+  <div id="connStatus">Connecting...</div>
+  <div class="last-updated" id="lastUpdated"></div>
+</div>
+
+<script>
+  const WEB_APP_URL = "https://script.google.com/macros/s/AKfycbyrtccMSTveRWSwSdOZg0S6sLsnIrc2VmzVankCukCGSi-qlrQbBY1UGVxc6NQR14hN/exec";
+  const EVENT_ID = "2026-07-rathyatra-shreeram-whitefield";
+  const ITEMS = [
+    { id: "halwa", name: "Halwa" },
+    { id: "lemon-rice", name: "Lemon Rice" }
+  ];
+  const POLL_MS = 5000; // faster than the public site's 15s, since this is an active monitor
+
+  let lastTotal = null; // sum of all items + people, used to detect any change
+
+  function playAlertSound() {
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      [880, 1108].forEach((freq, i) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(0.15, ctx.currentTime + i * 0.18);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.18 + 0.35);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(ctx.currentTime + i * 0.18);
+        osc.stop(ctx.currentTime + i * 0.18 + 0.4);
+      });
+    } catch (err) { /* audio not available — visual flash still happens */ }
+  }
+
+  function showAlert() {
+    document.body.classList.add('flash');
+    document.getElementById('alertBanner').classList.add('show');
+    document.querySelectorAll('.card').forEach(c => c.classList.add('pulse'));
+    playAlertSound();
+    setTimeout(() => {
+      document.body.classList.remove('flash');
+      document.getElementById('alertBanner').classList.remove('show');
+      document.querySelectorAll('.card').forEach(c => c.classList.remove('pulse'));
+    }, 2600);
+  }
+
+  async function poll() {
+    try {
+      const res = await fetch(`${WEB_APP_URL}?action=counts&event=${encodeURIComponent(EVENT_ID)}`);
+      const data = await res.json();
+
+      const grid = document.getElementById('statsGrid');
+      grid.innerHTML = '';
+      ITEMS.forEach(item => {
+        const count = (data.items && data.items[item.id]) || 0;
+        grid.insertAdjacentHTML('beforeend', `
+          <div class="card"><div class="count">${count}</div><div class="label">${item.name} sold</div></div>`);
+      });
+      grid.insertAdjacentHTML('beforeend', `
+        <div class="card"><div class="count">${data.people || 0}</div><div class="label">People served</div></div>`);
+
+      const currentTotal = ITEMS.reduce((sum, item) => sum + ((data.items && data.items[item.id]) || 0), 0) + (data.people || 0);
+
+      if (lastTotal !== null && currentTotal > lastTotal) {
+        showAlert();
+      }
+      lastTotal = currentTotal;
+
+      document.getElementById('connStatus').textContent = 'Live';
+      document.getElementById('lastUpdated').textContent = 'Updated ' + new Date().toLocaleTimeString();
+    } catch (err) {
+      document.getElementById('connStatus').textContent = 'Connection issue — retrying...';
+    }
+  }
+
+  poll();
+  setInterval(poll, POLL_MS);
+</script>
+
+</body>
+</html>
