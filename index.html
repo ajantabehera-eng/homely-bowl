@@ -74,6 +74,18 @@
 
   .order{border-top:1px solid var(--line); background:var(--card);}
   .order-box{max-width:560px; margin-top:28px; background:#fff; border:1px solid var(--line); border-radius:var(--radius); padding:28px;}
+  .cart-row{display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 0; border-bottom:1px solid var(--line);}
+  .cart-row:last-child{border-bottom:none;}
+  .cart-row-info{display:flex; flex-direction:column;}
+  .cart-row-info .name{font-weight:500;}
+  .cart-row-info .price{font-family:'IBM Plex Mono', monospace; font-size:.85rem; opacity:.7;}
+  .qty-stepper{display:flex; align-items:center; gap:10px;}
+  .qty-stepper button{
+    width:30px; height:30px; border-radius:50%; border:1px solid var(--line); background:#fff;
+    font-size:1.1rem; cursor:pointer; display:flex; align-items:center; justify-content:center; padding:0;
+  }
+  .qty-stepper button:hover{border-color:var(--turmeric);}
+  .qty-stepper .qty-value{min-width:20px; text-align:center; font-weight:600;}
   label{display:block; font-size:.85rem; font-weight:500; margin:16px 0 6px;} label:first-child{margin-top:0;}
   input[type=text], input[type=email], input[type=tel], select{width:100%; padding:11px 13px; border:1px solid var(--line); border-radius:8px; font-family:'Work Sans', sans-serif; font-size:.95rem; background:#fff;}
   input[type=file]{width:100%; margin-top:2px;}
@@ -146,7 +158,7 @@
       <a href="#feedback">Reviews</a>
       <a href="#promo">Our Other Work</a>
     </div>
-    <a class="btn-whatsapp-nav" href="https://wa.me/919999999999" target="_blank" rel="noopener">WhatsApp Us</a>
+    <a class="btn-whatsapp-nav" href="https://wa.me/919620545716" target="_blank" rel="noopener">WhatsApp Us</a>
   </div>
 </nav>
 
@@ -158,7 +170,7 @@
       <p class="lede">Halwa and lemon rice — made specially for Rath Yatra at Shreeram Whitefield, at community pricing. ₹31 either way.</p>
       <div class="hero-ctas">
         <a href="#menu" class="btn btn-primary">See today's items</a>
-        <a href="https://wa.me/919999999999" target="_blank" rel="noopener" class="btn btn-outline">Message on WhatsApp</a>
+        <a href="https://wa.me/919620545716" target="_blank" rel="noopener" class="btn btn-outline">Message on WhatsApp</a>
       </div>
     </div>
     <div class="bowl-scene">
@@ -203,7 +215,7 @@
           <h2 style="font-size:1.6rem; font-weight:600; margin:0;">Made with care, priced for the community.</h2>
         </div>
       </div>
-      <p style="opacity:.8; margin-top:14px;">This stall exists because Rath Yatra at Shreeram Whitefield, on 19th July 2026, asked for it. Everything's priced specially for today's event — the only thing we're actually collecting is honest feedback. Fresh ingredients, no shortcuts, made the morning of.</p>
+      <p style="opacity:.8; margin-top:14px;">This stall exists because Rath Yatra at Shreeram Whitefield, on 19th July 2026, asked for it. Everything's priced specially for today's event — the only thing we're actually collecting is honest feedback. Fresh ingredients, no shortcuts, made the morning of 19th July.</p>
     </div>
     <blockquote>"If we wouldn't serve it to our own family, it doesn't go on the menu."</blockquote>
   </div>
@@ -232,11 +244,9 @@
         <input type="email" id="o-email" required>
         <label for="o-phone">WhatsApp number</label>
         <input type="tel" id="o-phone" required>
-        <label for="o-item">Item</label>
-        <select id="o-item" required></select>
-        <label for="o-qty">Quantity</label>
-        <input type="number" id="o-qty" min="1" max="20" value="1" style="width:100px;">
-        <p id="o-total" style="margin:10px 0 0; font-weight:600; font-size:1.05rem;">Total: ₹0</p>
+        <label>What would you like?</label>
+        <div id="cartItems"></div>
+        <p id="o-total" style="margin:14px 0 0; font-weight:600; font-size:1.1rem;">Total: ₹0</p>
         <button type="submit" class="btn btn-primary">Continue to payment</button>
       </form>
       <div id="orderStatus" class="form-status"></div>
@@ -334,7 +344,7 @@
 </section>
 
 <footer>
-  Homely Bowl · Bengaluru · <a href="https://wa.me/919999999999" target="_blank" rel="noopener">WhatsApp</a>
+  Homely Bowl · Bengaluru · <a href="https://wa.me/919620545716" target="_blank" rel="noopener">WhatsApp</a>
 </footer>
 
 <script>
@@ -353,32 +363,47 @@
   ];
 
   const menuGrid = document.getElementById('menuGrid');
-  const itemSelect = document.getElementById('o-item');
-  const qtyInput = document.getElementById('o-qty');
+  const cartItemsEl = document.getElementById('cartItems');
   const totalDisplay = document.getElementById('o-total');
-  itemSelect.innerHTML = '<option value="">Select an item</option>';
+  const cartQty = {}; // { itemId: quantity }
+  ITEMS.forEach(item => { cartQty[item.id] = 0; });
+
   ITEMS.forEach(item => {
     menuGrid.insertAdjacentHTML('beforeend', `
       <div class="item-card">
         <div class="item-top"><h3>${item.name}</h3><span class="price">₹${item.price}</span></div>
         <p>${item.desc}</p>
-        <a class="btn btn-outline" href="#order" onclick="document.getElementById('o-item').value='${item.id}'; updateTotal();">Order & Pay</a>
+        <a class="btn btn-outline" href="#order" onclick="setCartQty('${item.id}', Math.max(1, cartQty['${item.id}']));">Order & Pay</a>
       </div>`);
-    const opt = document.createElement('option');
-    opt.value = item.id; opt.dataset.price = item.price;
-    opt.textContent = `${item.name} — ₹${item.price}`;
-    itemSelect.appendChild(opt);
   });
 
+  function renderCart() {
+    cartItemsEl.innerHTML = ITEMS.map(item => `
+      <div class="cart-row">
+        <div class="cart-row-info">
+          <span class="name">${item.name}</span>
+          <span class="price">₹${item.price} each</span>
+        </div>
+        <div class="qty-stepper">
+          <button type="button" aria-label="Decrease ${item.name} quantity" onclick="setCartQty('${item.id}', cartQty['${item.id}'] - 1)">−</button>
+          <span class="qty-value">${cartQty[item.id]}</span>
+          <button type="button" aria-label="Increase ${item.name} quantity" onclick="setCartQty('${item.id}', cartQty['${item.id}'] + 1)">+</button>
+        </div>
+      </div>`).join('');
+    updateTotal();
+  }
+
+  function setCartQty(itemId, newQty) {
+    cartQty[itemId] = Math.max(0, Math.min(20, newQty));
+    renderCart();
+  }
+
   function updateTotal() {
-    const item = ITEMS.find(i => i.id === itemSelect.value);
-    const qty = Math.max(1, parseInt(qtyInput.value) || 1);
-    const total = item ? item.price * qty : 0;
+    const total = ITEMS.reduce((sum, item) => sum + item.price * (cartQty[item.id] || 0), 0);
     totalDisplay.textContent = `Total: ₹${total}`;
   }
-  itemSelect.addEventListener('change', updateTotal);
-  qtyInput.addEventListener('input', updateTotal);
-  updateTotal();
+
+  renderCart();
 
   // ---------- Stop accepting orders after the event ends ----------
   function checkEventStatus() {
@@ -434,11 +459,21 @@
   document.getElementById('orderForm').addEventListener('submit', async function(e){
     e.preventDefault();
     const statusEl = document.getElementById('orderStatus');
-    const sel = document.getElementById('o-item');
-    const itemId = sel.value;
-    const item = ITEMS.find(i => i.id === itemId);
-    const qty = Math.max(1, parseInt(qtyInput.value) || 1);
-    const totalAmount = item ? item.price * qty : 0;
+
+    const cartLines = ITEMS
+      .map(item => ({ id: item.id, name: item.name, price: item.price, qty: cartQty[item.id] || 0 }))
+      .filter(line => line.qty > 0);
+
+    if (cartLines.length === 0) {
+      statusEl.textContent = "Please choose at least one item using the + buttons above.";
+      statusEl.className = "form-status err";
+      return;
+    }
+
+    const totalAmount = cartLines.reduce((sum, line) => sum + line.price * line.qty, 0);
+    const totalUnits = cartLines.reduce((sum, line) => sum + line.qty, 0);
+    const itemsSummary = cartLines.map(line => `${line.name} x${line.qty}`).join(', ');
+    const itemsForNotes = cartLines.map(line => line.id + ':' + line.qty).join(',');
     const orderId = "HB-" + Date.now() + "-" + Math.random().toString(36).slice(2, 7);
 
     const payload = {
@@ -446,7 +481,8 @@
       name: document.getElementById('o-name').value,
       email: document.getElementById('o-email').value,
       phone: document.getElementById('o-phone').value,
-      item: itemId, quantity: qty, amount: totalAmount
+      item: itemsSummary, quantity: totalUnits, amount: totalAmount,
+      itemsJSON: JSON.stringify(cartLines.map(l => ({ id: l.id, qty: l.qty })))
     };
 
     statusEl.textContent = "Logging your order..."; statusEl.className = "form-status";
@@ -467,17 +503,22 @@
         : "Order logged. Redirecting to payment...";
       statusEl.textContent = greeting; statusEl.className = "form-status ok";
 
-      // For a single item, the static per-item Razorpay page is fine and
-      // instant. For 2 or more, we need a dynamically generated link that
-      // charges the exact total — the static pages are fixed-price.
+      // A single unit of a single item can use the fast, fixed-price static
+      // Razorpay page. Anything else — multiple units, or more than one
+      // item type together — needs a dynamically generated link so the
+      // exact combined total gets charged in one payment.
       let redirectUrl = null;
+      const isSingleSimpleItem = cartLines.length === 1 && cartLines[0].qty === 1;
 
-      if (qty === 1 && item && item.paymentLink) {
-        redirectUrl = item.paymentLink;
-      } else {
+      if (isSingleSimpleItem) {
+        const singleItem = ITEMS.find(i => i.id === cartLines[0].id);
+        if (singleItem && singleItem.paymentLink) redirectUrl = singleItem.paymentLink;
+      }
+
+      if (!redirectUrl) {
         try {
           const linkRes = await fetch(
-            `${WEB_APP_URL}?action=paymentlink&orderId=${encodeURIComponent(orderId)}&amount=${totalAmount}&type=${encodeURIComponent(itemId)}&event=${encodeURIComponent(EVENT_ID)}`
+            `${WEB_APP_URL}?action=paymentlink&orderId=${encodeURIComponent(orderId)}&amount=${totalAmount}&type=${encodeURIComponent(itemsForNotes)}&event=${encodeURIComponent(EVENT_ID)}`
           );
           const linkData = await linkRes.json();
           if (linkData.paymentLink) {
@@ -488,11 +529,8 @@
 
       if (redirectUrl) {
         setTimeout(() => { window.location.href = redirectUrl; }, 1400);
-      } else if (qty === 1) {
-        statusEl.textContent = "Order logged, but no payment link set for this item yet.";
-        statusEl.className = "form-status err";
       } else {
-        statusEl.innerHTML = `Order logged for ${qty} items (₹${totalAmount} total). For multiple items right now, please <a href="https://wa.me/919999999999?text=${encodeURIComponent('Hi! I ordered ' + qty + ' x ' + (item ? item.name : itemId) + ' — total ₹' + totalAmount + '. Can I pay you directly?')}" target="_blank" rel="noopener">message us on WhatsApp</a> to complete payment — we'll sort you out right away!`;
+        statusEl.innerHTML = `Order logged (${itemsSummary} — ₹${totalAmount} total). Please <a href="https://wa.me/919620545716?text=${encodeURIComponent('Hi! I ordered ' + itemsSummary + ' — total ₹' + totalAmount + '. Can I pay you directly?')}" target="_blank" rel="noopener">message us on WhatsApp</a> to complete payment — we'll sort you out right away!`;
         statusEl.className = "form-status err";
       }
     } catch (err) {
