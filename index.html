@@ -503,38 +503,33 @@
         : "Order logged. Redirecting to payment...";
       statusEl.textContent = greeting; statusEl.className = "form-status ok";
 
-      // A single unit of a single item can use the fast, fixed-price static
-      // Razorpay page. Anything else — multiple units, or more than one
-      // item type together — needs a dynamically generated link so the
-      // exact combined total gets charged in one payment.
+      // Always generate a dynamic payment link with the customer's email
+      // prefilled — this is the only path that reliably gets Razorpay to
+      // capture the right email for matching. The static per-item pages
+      // used to be a "fast path" for single items, but Razorpay's checkout
+      // doesn't always ask for email on those (it can recognize a returning
+      // phone number and skip straight to payment), which silently broke
+      // matching. One path, always correct, is worth the extra second.
       let redirectUrl = null;
-      const isSingleSimpleItem = cartLines.length === 1 && cartLines[0].qty === 1;
 
-      if (isSingleSimpleItem) {
-        const singleItem = ITEMS.find(i => i.id === cartLines[0].id);
-        if (singleItem && singleItem.paymentLink) redirectUrl = singleItem.paymentLink;
-      }
-
-      if (!redirectUrl) {
-        try {
-          const linkParams = new URLSearchParams({
-            action: "paymentlink",
-            orderId: orderId,
-            amount: totalAmount,
-            type: itemsForNotes,
-            event: EVENT_ID,
-            name: payload.name,
-            email: payload.email,
-            phone: payload.phone,
-            itemsJSON: payload.itemsJSON
-          });
-          const linkRes = await fetch(`${WEB_APP_URL}?${linkParams.toString()}`);
-          const linkData = await linkRes.json();
-          if (linkData.paymentLink) {
-            redirectUrl = linkData.paymentLink;
-          }
-        } catch (linkErr) { /* fall through to the manual fallback below */ }
-      }
+      try {
+        const linkParams = new URLSearchParams({
+          action: "paymentlink",
+          orderId: orderId,
+          amount: totalAmount,
+          type: itemsForNotes,
+          event: EVENT_ID,
+          name: payload.name,
+          email: payload.email,
+          phone: payload.phone,
+          itemsJSON: payload.itemsJSON
+        });
+        const linkRes = await fetch(`${WEB_APP_URL}?${linkParams.toString()}`);
+        const linkData = await linkRes.json();
+        if (linkData.paymentLink) {
+          redirectUrl = linkData.paymentLink;
+        }
+      } catch (linkErr) { /* fall through to the manual fallback below */ }
 
       if (redirectUrl) {
         setTimeout(() => { window.location.href = redirectUrl; }, 1400);
