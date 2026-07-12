@@ -517,9 +517,18 @@
 
       if (!redirectUrl) {
         try {
-          const linkRes = await fetch(
-            `${WEB_APP_URL}?action=paymentlink&orderId=${encodeURIComponent(orderId)}&amount=${totalAmount}&type=${encodeURIComponent(itemsForNotes)}&event=${encodeURIComponent(EVENT_ID)}`
-          );
+          const linkParams = new URLSearchParams({
+            action: "paymentlink",
+            orderId: orderId,
+            amount: totalAmount,
+            type: itemsForNotes,
+            event: EVENT_ID,
+            name: payload.name,
+            email: payload.email,
+            phone: payload.phone,
+            itemsJSON: payload.itemsJSON
+          });
+          const linkRes = await fetch(`${WEB_APP_URL}?${linkParams.toString()}`);
           const linkData = await linkRes.json();
           if (linkData.paymentLink) {
             redirectUrl = linkData.paymentLink;
