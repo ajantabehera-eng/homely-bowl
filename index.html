@@ -459,6 +459,13 @@
   document.getElementById('orderForm').addEventListener('submit', async function(e){
     e.preventDefault();
     const statusEl = document.getElementById('orderStatus');
+    const submitBtn = e.target.querySelector('button[type="submit"]');
+
+    // Prevents a double-click, accidental double-tap, or back-and-resubmit
+    // from logging two separate Pending orders for the same purchase.
+    if (submitBtn.disabled) return;
+    submitBtn.disabled = true;
+    submitBtn.textContent = "Processing...";
 
     const cartLines = ITEMS
       .map(item => ({ id: item.id, name: item.name, price: item.price, qty: cartQty[item.id] || 0 }))
@@ -467,6 +474,8 @@
     if (cartLines.length === 0) {
       statusEl.textContent = "Please choose at least one item using the + buttons above.";
       statusEl.className = "form-status err";
+      submitBtn.disabled = false;
+      submitBtn.textContent = "Continue to payment";
       return;
     }
 
@@ -539,6 +548,8 @@
       }
     } catch (err) {
       statusEl.textContent = "Something went wrong. Please WhatsApp us instead."; statusEl.className = "form-status err";
+      submitBtn.disabled = false;
+      submitBtn.textContent = "Continue to payment";
     }
   });
 
