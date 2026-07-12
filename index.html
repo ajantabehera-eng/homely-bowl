@@ -234,6 +234,9 @@
         <input type="tel" id="o-phone" required>
         <label for="o-item">Item</label>
         <select id="o-item" required></select>
+        <label for="o-qty">Quantity</label>
+        <input type="number" id="o-qty" min="1" max="20" value="1" style="width:100px;">
+        <p id="o-total" style="margin:10px 0 0; font-weight:600; font-size:1.05rem;">Total: ₹0</p>
         <button type="submit" class="btn btn-primary">Continue to payment</button>
       </form>
       <div id="orderStatus" class="form-status"></div>
@@ -351,19 +354,31 @@
 
   const menuGrid = document.getElementById('menuGrid');
   const itemSelect = document.getElementById('o-item');
+  const qtyInput = document.getElementById('o-qty');
+  const totalDisplay = document.getElementById('o-total');
   itemSelect.innerHTML = '<option value="">Select an item</option>';
   ITEMS.forEach(item => {
     menuGrid.insertAdjacentHTML('beforeend', `
       <div class="item-card">
         <div class="item-top"><h3>${item.name}</h3><span class="price">₹${item.price}</span></div>
         <p>${item.desc}</p>
-        <a class="btn btn-outline" href="#order" onclick="document.getElementById('o-item').value='${item.id}'">Order & Pay</a>
+        <a class="btn btn-outline" href="#order" onclick="document.getElementById('o-item').value='${item.id}'; updateTotal();">Order & Pay</a>
       </div>`);
     const opt = document.createElement('option');
     opt.value = item.id; opt.dataset.price = item.price;
     opt.textContent = `${item.name} — ₹${item.price}`;
     itemSelect.appendChild(opt);
   });
+
+  function updateTotal() {
+    const item = ITEMS.find(i => i.id === itemSelect.value);
+    const qty = Math.max(1, parseInt(qtyInput.value) || 1);
+    const total = item ? item.price * qty : 0;
+    totalDisplay.textContent = `Total: ₹${total}`;
+  }
+  itemSelect.addEventListener('change', updateTotal);
+  qtyInput.addEventListener('input', updateTotal);
+  updateTotal();
 
   // ---------- Stop accepting orders after the event ends ----------
   function checkEventStatus() {
@@ -422,13 +437,16 @@
     const sel = document.getElementById('o-item');
     const itemId = sel.value;
     const item = ITEMS.find(i => i.id === itemId);
+    const qty = Math.max(1, parseInt(qtyInput.value) || 1);
+    const totalAmount = item ? item.price * qty : 0;
+    const orderId = "HB-" + Date.now() + "-" + Math.random().toString(36).slice(2, 7);
 
     const payload = {
-      formType: "order", event: EVENT_ID,
+      formType: "order", event: EVENT_ID, orderId: orderId,
       name: document.getElementById('o-name').value,
       email: document.getElementById('o-email').value,
       phone: document.getElementById('o-phone').value,
-      item: itemId, amount: item ? item.price : ""
+      item: itemId, quantity: qty, amount: totalAmount
     };
 
     statusEl.textContent = "Logging your order..."; statusEl.className = "form-status";
@@ -449,8 +467,34 @@
         : "Order logged. Redirecting to payment...";
       statusEl.textContent = greeting; statusEl.className = "form-status ok";
 
-      if (item && item.paymentLink) { setTimeout(() => { window.location.href = item.paymentLink; }, 1400); }
-      else { statusEl.textContent = "Order logged, but no payment link set for this item yet."; statusEl.className = "form-status err"; }
+      // For a single item, the static per-item Razorpay page is fine and
+      // instant. For 2 or more, we need a dynamically generated link that
+      // charges the exact total — the static pages are fixed-price.
+      let redirectUrl = null;
+
+      if (qty === 1 && item && item.paymentLink) {
+        redirectUrl = item.paymentLink;
+      } else {
+        try {
+          const linkRes = await fetch(
+            `${WEB_APP_URL}?action=paymentlink&orderId=${encodeURIComponent(orderId)}&amount=${totalAmount}&type=${encodeURIComponent(itemId)}&event=${encodeURIComponent(EVENT_ID)}`
+          );
+          const linkData = await linkRes.json();
+          if (linkData.paymentLink) {
+            redirectUrl = linkData.paymentLink;
+          }
+        } catch (linkErr) { /* fall through to the manual fallback below */ }
+      }
+
+      if (redirectUrl) {
+        setTimeout(() => { window.location.href = redirectUrl; }, 1400);
+      } else if (qty === 1) {
+        statusEl.textContent = "Order logged, but no payment link set for this item yet.";
+        statusEl.className = "form-status err";
+      } else {
+        statusEl.innerHTML = `Order logged for ${qty} items (₹${totalAmount} total). For multiple items right now, please <a href="https://wa.me/919999999999?text=${encodeURIComponent('Hi! I ordered ' + qty + ' x ' + (item ? item.name : itemId) + ' — total ₹' + totalAmount + '. Can I pay you directly?')}" target="_blank" rel="noopener">message us on WhatsApp</a> to complete payment — we'll sort you out right away!`;
+        statusEl.className = "form-status err";
+      }
     } catch (err) {
       statusEl.textContent = "Something went wrong. Please WhatsApp us instead."; statusEl.className = "form-status err";
     }
